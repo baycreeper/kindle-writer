@@ -1,0 +1,40 @@
+#!/bin/sh
+# Loopback-only CGI. Google credentials never leave this process as JS.
+set -u
+umask 077
+ROOT="/mnt/us/kindle-writer"
+printf 'Content-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store\r\n\r\n'
+fail() { printf '{"success":false,"error":"%s"}\n' "$1"; exit 0; }
+
+[ "${REQUEST_METHOD:-}" = POST ] || fail "POST required"
+case "${CONTENT_LENGTH:-}" in ''|*[!0-9]*) fail "Missing content length";; esac
+[ "$CONTENT_LENGTH" -le 1400000 ] || fail "Request too large"
+
+IFS= read -r received || fail "Missing bridge key"
+[ -f "$ROOT/bridge.key" ] || fail "Bridge not configured"
+expected="$(cat "$ROOT/bridge.key")"
+[ -n "$expected" ] && [ "$received" = "$expected" ] || fail "Unauthorized local request"
+payload="$(cat)"
+case "$payload" in \{*\}) ;; *) fail "Invalid request JSON";; esac
+
+[ -f "$ROOT/config" ] || fail "Google API configuration missing"
+API_URL= API_TOKEN=
+# Read two plain data lines; never execute a configuration file.
+API_URL="$(sed -n 's/^API_URL=//p' "$ROOT/config" | tr -d '\r')"
+API_TOKEN="$(sed -n 's/^API_TOKEN=//p' "$ROOT/config" | tr -d '\r')"
+printf '%s\n' "$API_URL" | grep -Eq '^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$' || fail "Invalid Apps Script URL"
+case "$API_URL" in *[!A-Za-z0-9_:/.-]*) fail "Invalid Apps Script URL";; esac
+case "$API_TOKEN" in ''|*[!A-Za-z0-9_-]*) fail "Invalid API token format";; esac
+[ "${#API_TOKEN}" -ge 32 ] || fail "Invalid API token length"
+
+# Curl follows the Apps Script content-service redirect (POST -> GET).
+# Pass the secret exclusively on stdin, not in process arguments or logs.
+if output="$(printf '{"token":"%s",%s' "$API_TOKEN" "${payload#\{}" |
+  curl -fsS -L --connect-timeout 12 --max-time 65 --max-redirs 5 \
+    --proto '=https' --proto-redir '=https' \
+    -H 'Content-Type: application/json' --data-binary @- "$API_URL" 2>/dev/null)"
+then
+  case "$output" in \{*\}) printf '%s\n' "$output";; *) fail "Unexpected Google API response";; esac
+else
+  fail "Google API unreachable"
+fi

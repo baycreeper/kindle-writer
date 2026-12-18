@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Kindle Writer</title>
+    <link rel="stylesheet" href="style.css?v=32">
+</head>
+<body>
+    <main id="app">
+        <section id="home" style="display: block;">
+            <div id="home-header">
+                <h1>Your Documents</h1>
+                <button id="new-document" type="button" aria-label="New document" title="New document">+</button>
+            </div>
+            <p id="home-status">Connecting to Google Docs...</p>
+            <button id="refresh-list" type="button">Refresh list</button>
+            <div id="document-list">
+                <p>Your documents will appear here.</p>
+            </div>
+        </section>
+
+        <section id="editor" style="display: none;">
+            <header id="editor-header">
+                <h1 id="document-title-display" role="button" aria-label="Rename document" title="Tap to rename">Untitled</h1>
+            </header>
+
+            <div id="toolbar" style="display: none;">
+                <button id="home-button" type="button">Home</button>
+                <button id="save-document" type="button">Save</button>
+                <button id="refresh-document" type="button">Refresh</button>
+            </div>
+
+            <div id="document-content" tabindex="0" role="textbox" aria-label="Document text" aria-multiline="true"><span id="writing-before"></span><span id="caret-before" class="writing-caret"></span><span id="writing-selected"></span><span id="caret-after" class="writing-caret"></span><span id="writing-after"></span><span id="writing-placeholder">Start writing...</span></div>
+
+            <footer id="sync-status">
+                <span id="refresh-status">Last Refreshed: Never</span>
+                <span id="save-status">Last Synced: Never</span>
+            </footer>
+            <div id="rename-overlay" style="display: none;" role="dialog" aria-label="Rename document">
+                <div id="rename-panel">
+                    <h2>Rename document</h2>
+                    <div id="rename-field" tabindex="0" role="textbox" aria-label="Document name"><span id="rename-before"></span><span id="rename-caret-before" class="writing-caret"></span><span id="rename-selected"></span><span id="rename-caret-after" class="writing-caret"></span><span id="rename-after"></span></div>
+                    <p id="rename-status"></p>
+                    <div id="rename-actions">
+                        <button id="rename-cancel" type="button">Cancel</button>
+                        <button id="rename-submit" type="button">Rename</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+    <script src="bridge-config.js"></script>
+    <script src="script.js?v=32"></script>
+</body>
+</html>
