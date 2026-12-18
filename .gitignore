@@ -1,0 +1,20 @@
+# Per-device credentials and generated capability keys
+config
+!config.example
+bridge.key
+bridge-config.js
+*.env
+.env*
+# Device state and helper binaries
+busybox-writer
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+*.bak
+*.backup*
+install.incomplete
+__pycache__/
+.DS_Store
+Thumbs.db
