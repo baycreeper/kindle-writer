@@ -13,9 +13,17 @@
     var caretAfter = document.getElementById("caret-after");
     var placeholder = document.getElementById("writing-placeholder");
     var homeStatus = document.getElementById("home-status");
+    var exitWriterButton = document.getElementById("exit-writer");
+    var leavingWriter = false;
     var documentList = document.getElementById("document-list");
     var refreshStatus = document.getElementById("refresh-status");
     var saveStatus = document.getElementById("save-status");
+    var rotateButton = document.getElementById("rotate-document");
+    var displayNotice = document.getElementById("display-notice");
+    var displayNoticeTimer = null;
+    var rotationPending = false;
+    var fontSize = 20;
+    var FONT_SIZE_KEY = "kindle-writer-font-size";
 
     var renameOverlay = document.getElementById("rename-overlay");
     var renameField = document.getElementById("rename-field");
@@ -112,9 +120,153 @@
         }, 180);
     }
 
+    function showDisplayNotice(message) {
+        if (displayNoticeTimer !== null) {
+            window.clearTimeout(displayNoticeTimer);
+        }
+        displayNotice.textContent = message;
+        displayNotice.style.display = "block";
+        displayNoticeTimer = window.setTimeout(function () {
+            displayNotice.style.display = "none";
+            displayNoticeTimer = null;
+        }, 1800);
+    }
+
+    function landscapeViewport() {
+        var root = document.documentElement;
+        var width = window.innerWidth || (root && root.clientWidth) || 0;
+        var height = window.innerHeight || (root && root.clientHeight) || 0;
+        return width > height;
+    }
+
+    function updateRotateButton() {
+        var target = landscapeViewport() ? "portrait" : "landscape";
+        rotateButton.title = "Switch to " + target;
+        rotateButton.textContent = target === "portrait" ? "Portrait" : "Rotate";
+        if (rotateButton.setAttribute) {
+            rotateButton.setAttribute("aria-label", rotateButton.title);
+        }
+    }
+
+    function displayResized() {
+        preferredColumn = null;
+        updateRotateButton();
+        resizeWritingField();
+        if (editorOpen) { keepCaretVisible(); }
+    }
+
+    // Use the WAF's own device API. No cloud call, shell command,
+    // extra bridge endpoint, or browser fullscreen is involved.
+    function requestNativeOrientation(target) {
+        var kindle = window.kindle;
+        if (!kindle) { return false; }
+        var providers = [kindle.device, kindle.dev];
+        for (var i = 0; i < providers.length; i++) {
+            try {
+                if (providers[i] && typeof providers[i].setOrientation === "function" &&
+                    providers[i].setOrientation(target) !== false) {
+                    return true;
+                }
+            } catch (e) {
+                // Device API names differ among firmware versions.
+            }
+        }
+        return false;
+    }
+
+    function toggleOrientation() {
+        if (!editorOpen || renameSession || rotationPending) { return; }
+        var landscape = !landscapeViewport();
+        rememberCurrentDraft();
+        persistCache();
+        rotationPending = true;
+        if (!requestNativeOrientation(landscape ? "landscapeRight" : "portraitUp")) {
+            rotationPending = false;
+            showDisplayNotice("Screen rotation is unavailable on this firmware.");
+            focusWritingField();
+            return;
+        }
+        // A native orientation request finishes asynchronously. The
+        // resize listener handles geometry immediately; verify the result.
+        window.setTimeout(function () {
+            displayResized();
+            rotationPending = false;
+            if (landscapeViewport() !== landscape) {
+                showDisplayNotice("Screen did not rotate. Try again.");
+            }
+            focusWritingField();
+        }, 1600);
+        focusWritingField();
+    }
+
+    function loadFontSize() {
+        try {
+            var raw = window.localStorage.getItem(FONT_SIZE_KEY);
+            if (raw && /^\d+$/.test(raw)) {
+                fontSize = Math.max(14, Math.min(36, Number(raw)));
+            }
+        } catch (e) {
+            // In-memory preference still works when storage is unavailable.
+        }
+        content.style.fontSize = fontSize + "px";
+    }
+
+    function adjustFontSize(delta) {
+        fontSize = delta === 0 ? 20 : Math.max(14, Math.min(36, fontSize + delta));
+        content.style.fontSize = fontSize + "px";
+        preferredColumn = null;
+        try { window.localStorage.setItem(FONT_SIZE_KEY, String(fontSize)); } catch (e) {}
+        resizeWritingField();
+        keepCaretVisible();
+        showDisplayNotice("Text size: " + fontSize);
+        focusWritingField();
+    }
+
+    function isVolumeMute(event, keypress) {
+        var key = event.key || "";
+        var code = event.keyCode || event.which || 0;
+        return /^(AudioVolumeMute|VolumeMute|XF86AudioMute)$/.test(key) ||
+            /^(AudioVolumeMute|VolumeMute)$/.test(event.code || "") ||
+            code === 0x1008FF12 || event.charCode === 0x1008FF12 ||
+            (!keypress && key.length !== 1 && (code === 173 || code === 0xFF12));
+    }
+
+    function fontSizeCommand(event, keypress) {
+        var key = event.key || "";
+        var physical = event.code || "";
+        var identifier = event.keyIdentifier || "";
+        var code = event.keyCode || event.which || 0;
+        var charCode = event.charCode || 0;
+        // Standard DOM media key names, Windows virtual-key values on
+        // keydown, and full X11 XF86 media keysyms on older Kindles.
+        if (/^(AudioVolumeUp|VolumeUp|XF86AudioRaiseVolume)$/.test(key) ||
+            /^(AudioVolumeUp|VolumeUp)$/.test(physical) ||
+            /^(AudioVolumeUp|VolumeUp|XF86AudioRaiseVolume)$/.test(identifier) ||
+            code === 0x1008FF13 || charCode === 0x1008FF13 ||
+            (!keypress && key.length !== 1 && (code === 175 || code === 0xFF13))) {
+            return 2;
+        }
+        if (/^(AudioVolumeDown|VolumeDown|XF86AudioLowerVolume)$/.test(key) ||
+            /^(AudioVolumeDown|VolumeDown)$/.test(physical) ||
+            /^(AudioVolumeDown|VolumeDown|XF86AudioLowerVolume)$/.test(identifier) ||
+            code === 0x1008FF11 || charCode === 0x1008FF11 ||
+            (!keypress && key.length !== 1 && (code === 174 || code === 0xFF11))) {
+            return -2;
+        }
+        // An ordinary keyboard shortcut provides the same control if
+        // KindleOS handles the knob before the event reaches WebKit.
+        if (!keypress && (event.ctrlKey || event.metaKey) && !event.altKey) {
+            if (key === "+" || key === "=" || code === 187 || code === 107) { return 2; }
+            if (key === "-" || key === "_" || code === 189 || code === 109) { return -2; }
+            if (key === "0" || code === 48 || code === 96) { return 0; }
+        }
+        return null;
+    }
+
     function setToolbarVisible(visible) {
         toolbarVisible = Boolean(visible);
         toolbar.style.display = toolbarVisible ? "block" : "none";
+        if (toolbarVisible) { updateRotateButton(); }
         editor.className = toolbarVisible ? "toolbar-visible" : "";
         resizeWritingField();
     }
@@ -281,6 +433,7 @@
         }
 
         editorOpen = false;
+        displayNotice.style.display = "none";
 
         // Explicit display styles work even on WebKit versions that
         // don't reliably implement the HTML hidden property.
@@ -325,8 +478,39 @@
         openKeyboardOnlyMode();
     }
 
+    function exitToKindleLibrary() {
+        if (editorOpen || leavingWriter) { return; }
+
+        // Home navigation already saved the draft to local storage; flush
+        // again so pending offline drafts survive pausing/exiting the WAF.
+        persistCache();
+        if (cacheWarning) {
+            for (var i = 0; i < drafts.length; i++) {
+                if (drafts[i].dirty || drafts[i].recovery || !drafts[i].id) {
+                    listStatus = "Cannot exit safely: sync your unsaved drafts first.";
+                    updateHomeStatus();
+                    return;
+                }
+            }
+        }
+
+        leavingWriter = true;
+        exitWriterButton.disabled = true;
+        hideNativeKeyboard();
+        // The local authenticated bridge recognizes precisely this one
+        // request. It never sends the command to Google Apps Script.
+        api({action: "kindleHome"}, function (result) {
+            leavingWriter = false;
+            exitWriterButton.disabled = false;
+            if (!result.success) {
+                listStatus = result.error || "Unable to open Kindle library.";
+                updateHomeStatus();
+            }
+        }, 5000);
+    }
+
     function newDocument() {
-        if (editorOpen) { return; }
+        if (editorOpen || leavingWriter) { return; }
         var draft = makeLocalDraft("Untitled Kindle Document", "", false);
         drafts.unshift(draft);
         persistCache();
@@ -344,6 +528,7 @@
         focusWritingField();
     }
 
+    bindTap(exitWriterButton, exitToKindleLibrary, true);
     bindTap(document.getElementById("new-document"), newDocument, true);
 
     bindTap(document.getElementById("home-button"), function () {
@@ -369,6 +554,8 @@
         focusWritingField();
         fetchDraft(currentDraft, true);
     }, true);
+
+    bindTap(rotateButton, toggleOrientation, true);
 
     bindTap(content, function (event, point) {
         placeCaretAtPoint(point);
@@ -726,7 +913,7 @@
             var rect = marker.getBoundingClientRect();
             var box = content.getBoundingClientRect();
             var x = preferredColumn === null ? rect.left + 1 : preferredColumn;
-            var y = rect.top + direction * 29 + rect.height / 2;
+            var y = rect.top + direction * (fontSize * 1.45) + rect.height / 2;
             if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
                 var next = offsetAtPoint(x, y);
                 if (next !== null && next !== caret &&
@@ -753,6 +940,43 @@
             else { target = Math.min(end + 1 + col, lineEnd(end + 1)); }
         }
         moveCaret(target, extend);
+    }
+
+    // Some Kindle Bluetooth stacks deliver X11 modifier keysyms as
+    // printable Unicode (e.g. Shift_L 0xFFE1 becomes a fullwidth pound).
+    // Never insert them as text. Modifier flags on ordinary keys are
+    // left alone, so capitalization, punctuation and shortcuts still work.
+    function isModifierKeysym(code) {
+        return code >= 0xFFE1 && code <= 0xFFEE;
+    }
+
+    function isModifierEvent(event, keypress) {
+        var key = event.key || "";
+        var code = event.keyCode || event.which || 0;
+        var identifier = event.keyIdentifier || "";
+        if (/^(Shift|Control|Ctrl|Alt|AltGraph|Meta|OS|Super|Hyper|Win|Windows|CapsLock|ShiftLock|NumLock|ScrollLock|Fn|FnLock)(Left|Right)?$/.test(key) ||
+            /^(Shift|Control|Alt|AltGraph|Meta|OS|CapsLock|NumLock|ScrollLock)$/.test(identifier)) {
+            return true;
+        }
+        if ((key.length === 1 && isModifierKeysym(key.charCodeAt(0))) ||
+            isModifierKeysym(code) ||
+            isModifierKeysym(event.charCode || 0) ||
+            isModifierKeysym(event.which || 0) ||
+            /^U\+FFE[1-9A-E]$/i.test(identifier)) {
+            return true;
+        }
+        // Virtual-key codes are only meaningful on keydown. In keypress
+        // code 91, for example, can be a real "[" character.
+        if (!keypress &&
+            (code === 16 || code === 17 || code === 18 || code === 20 ||
+             code === 91 || code === 92 || code === 144 || code === 145 ||
+             code === 224 || code === 225 ||
+             (code >= 160 && code <= 165))) {
+            // An explicitly printable modern key takes precedence over
+            // a legacy numeric virtual code (including Ctrl+printable).
+            return key.length !== 1;
+        }
+        return false;
     }
 
     function consume(event) {
@@ -836,7 +1060,7 @@
             moveCaret(ctrl ? writing.length : lineEnd(caret), shift);
         } else if (code === 33 || key === "PageUp" || code === 34 || key === "PageDown") {
             var direction = (code === 33 || key === "PageUp") ? -1 : 1;
-            var lines = Math.max(1, Math.floor(content.clientHeight / 29) - 1);
+            var lines = Math.max(1, Math.floor(content.clientHeight / (fontSize * 1.45)) - 1);
             for (var i = 0; i < lines; i++) {
                 var last = caret;
                 verticalMove(direction, shift);
@@ -852,10 +1076,27 @@
     // Capture events at document level; toolbar focus or loss of the
     // native text cursor cannot disable Bluetooth typing.
     document.addEventListener("keydown", function (event) {
-        if (renameSession) { handleRenameKey(event); return; }
+        if ((renameSession || (editorOpen && currentDraft)) &&
+            isModifierEvent(event, false)) {
+            consume(event);
+            return;
+        }
+        if (renameSession) {
+            if (isVolumeMute(event, false) || fontSizeCommand(event, false) !== null) {
+                consume(event); return;
+            }
+            handleRenameKey(event); return;
+        }
         if (!editorOpen || !currentDraft) { return; }
         if (!currentDraft.loaded) { consume(event); return; }
         handledKeyDown = false;
+        if (isVolumeMute(event, false)) { consume(event); return; }
+        var fontCommand = fontSizeCommand(event, false);
+        if (fontCommand !== null) {
+            adjustFontSize(fontCommand);
+            consume(event);
+            return;
+        }
         if (handleSpecialKey(event)) { return; }
 
         // Modern engines expose the printable character on keydown.
@@ -869,7 +1110,15 @@
 
     // Older Kindle WebKit may only expose printable text on keypress.
     document.addEventListener("keypress", function (event) {
+        if ((renameSession || (editorOpen && currentDraft)) &&
+            isModifierEvent(event, true)) {
+            consume(event);
+            return;
+        }
         if (renameSession) {
+            if (isVolumeMute(event, true) || fontSizeCommand(event, true) !== null) {
+                consume(event); return;
+            }
             if (!handledKeyDown && !event.ctrlKey && !event.metaKey && !event.altKey) {
                 var renameCode = event.charCode || event.which || 0;
                 if (renameCode >= 32 && renameCode !== 127) { renameReplace(String.fromCharCode(renameCode)); }
@@ -879,6 +1128,13 @@
         if (!editorOpen || !currentDraft) { return; }
         if (!currentDraft.loaded) { consume(event); return; }
         if (handledKeyDown) {
+            consume(event);
+            return;
+        }
+        if (isVolumeMute(event, true)) { consume(event); return; }
+        var fontCommand = fontSizeCommand(event, true);
+        if (fontCommand !== null) {
+            adjustFontSize(fontCommand);
             consume(event);
             return;
         }
@@ -910,7 +1166,7 @@
     // ---- Cloud service and durable local cache ----
     // The only credential visible to JS is a random local bridge key.
     // The Google token stays in /mnt/us/kindle-writer/config.
-    function api(request, callback) {
+    function api(request, callback, timeoutMs) {
         var cfg = window.KINDLE_WRITER_BRIDGE;
         if (!cfg || !cfg.url || !cfg.key) {
             callback({ success: false, error: "Local bridge configuration missing" });
@@ -946,7 +1202,7 @@
             timer = window.setTimeout(function () {
                 finish({ success: false, error: "Request timed out" });
                 try { xhr.abort(); } catch (e) {}
-            }, 75000);
+            }, timeoutMs || 75000);
             xhr.send(cfg.key + "\n" + JSON.stringify(request));
         } catch (e) {
             finish({ success: false, error: "Unable to reach local bridge" });
@@ -1127,6 +1383,7 @@
     }
 
     function openDocument(draft) {
+        if (leavingWriter) { return; }
         showEditor(draft);
         if (draft.id) { fetchDraft(draft, false); }
     }
@@ -1384,7 +1641,8 @@
         });
     }
 
-    window.addEventListener("resize", resizeWritingField, false);
+    window.addEventListener("resize", displayResized, false);
+    window.addEventListener("orientationchange", displayResized, false);
     // Update labels without needless e-ink repaints.
     window.setInterval(function () {
         if (editorOpen && currentDraft) { updateEditorStatus(currentDraft); }
@@ -1392,5 +1650,7 @@
 
     // Always start at the document list on a fresh process launch.
     loadCache();
+    loadFontSize();
+    updateRotateButton();
     showHome();
 })();

@@ -17,11 +17,32 @@ expected="$(cat "$ROOT/bridge.key")"
 payload="$(cat)"
 case "$payload" in \{*\}) ;; *) fail "Invalid request JSON";; esac
 
+
+# A single fixed local action; checked only after the existing bridge key.
+# No caller-controlled service, command, arguments, or network request.
+if [ "$payload" = '{"action":"kindleHome"}' ]; then
+    if /usr/bin/lipc-set-prop com.lab126.appmgrd start app://com.lab126.booklet.home >/dev/null 2>&1; then
+        printf '{"success":true}\n'
+    else
+        fail "Unable to open Kindle library"
+    fi
+    exit 0
+fi
+
 [ -f "$ROOT/config" ] || fail "Google API configuration missing"
 API_URL= API_TOKEN=
-# Read two plain data lines; never execute a configuration file.
-API_URL="$(sed -n 's/^API_URL=//p' "$ROOT/config" | tr -d '\r')"
-API_TOKEN="$(sed -n 's/^API_TOKEN=//p' "$ROOT/config" | tr -d '\r')"
+# Read data only. Older prototype configs may surround the two values
+# with balanced literal quotes. No shell expansion or evaluation occurs.
+config_value() {
+    value="$(sed -n "s/^$1=//p" "$ROOT/config" | tr -d '\r')"
+    case "$value" in
+        \"*\") value="${value#\"}"; value="${value%\"}" ;;
+        \'*\') value="${value#\'}"; value="${value%\'}" ;;
+    esac
+    printf '%s' "$value"
+}
+API_URL="$(config_value API_URL)"
+API_TOKEN="$(config_value API_TOKEN)"
 printf '%s\n' "$API_URL" | grep -Eq '^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$' || fail "Invalid Apps Script URL"
 case "$API_URL" in *[!A-Za-z0-9_:/.-]*) fail "Invalid Apps Script URL";; esac
 case "$API_TOKEN" in ''|*[!A-Za-z0-9_-]*) fail "Invalid API token format";; esac

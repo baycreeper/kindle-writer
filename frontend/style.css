@@ -76,8 +76,11 @@ button:focus {
     position: absolute;
     top: 0;
     left: 0;
-    right: 72px;
+    right: 132px;
     line-height: 54px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 #new-document {
@@ -93,6 +96,59 @@ button:focus {
     line-height: 50px;
     background: #000;
     color: #fff;
+}
+
+#exit-writer {
+    position: absolute;
+    top: 0;
+    right: 64px;
+    width: 54px;
+    height: 54px;
+    padding: 0;
+    border-radius: 10px;
+    border: 1px solid #000;
+    background: #fff;
+    color: #000;
+}
+
+#exit-writer:active { background: #ddd; }
+#exit-writer:disabled { color: #777; border-color: #777; }
+
+/* An outline house made of CSS, compatible with old Kindle WebKit. */
+.house-icon {
+    position: absolute;
+    left: 16px;
+    top: 20px;
+    width: 20px;
+    height: 17px;
+    border: 2px solid currentColor;
+    border-top: 0;
+}
+.house-icon:before {
+    content: "";
+    position: absolute;
+    left: -2px;
+    top: -6px;
+    width: 18px;
+    height: 18px;
+    border-top: 2px solid currentColor;
+    border-left: 2px solid currentColor;
+    -webkit-transform: rotate(45deg);
+    transform: rotate(45deg);
+    -webkit-transform-origin: 50% 50%;
+    transform-origin: 50% 50%;
+}
+.house-door {
+    position: absolute;
+    bottom: -2px;
+    left: 6px;
+    width: 6px;
+    height: 9px;
+    border: 1px solid currentColor;
+    background: #fff;
+}
+@media (max-width: 360px) {
+    #home-header h1 { font-size: 17px; }
 }
 
 #home-status,
@@ -177,13 +233,13 @@ button:focus {
 }
 
 #toolbar button {
-    width: 32%;
-    margin: 0 2% 0 0;
+    width: 24%;
+    margin: 0 1.333% 0 0;
     padding: 0 4px;
     vertical-align: top;
 }
 
-#toolbar #refresh-document {
+#toolbar #rotate-document {
     margin-right: 0;
 }
 
@@ -315,3 +371,19 @@ button:focus {
 #rename-actions { text-align: right; white-space: nowrap; }
 #rename-actions button { margin-left: 8px; }
 #rename-submit { color: #fff; background: #000; }
+
+/* The writing text alone scales; the navigation and sync labels stay stable. */
+#display-notice {
+    position: absolute;
+    z-index: 50;
+    left: 16px;
+    right: 16px;
+    bottom: 42px;
+    padding: 9px 12px;
+    background: #fff;
+    color: #000;
+    border: 1px solid #000;
+    font-size: 14px;
+    text-align: center;
+    pointer-events: none;
+}

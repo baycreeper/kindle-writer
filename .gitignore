@@ -18,3 +18,9 @@ install.incomplete
 __pycache__/
 .DS_Store
 Thumbs.db
+
+# On-device diagnostic and installation reports
+kindle-writer-*-update.txt
+kindle-writer-install.txt
+kindle-writer-check.txt
+kindle-writer-update.txt

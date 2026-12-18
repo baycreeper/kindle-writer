@@ -15,28 +15,31 @@ Turn an E Ink Kindle and a physical keyboard into a dedicated writing device. Ki
 - Detect conflicting revisions instead of silently overwriting edits from another device.
 - Retain local cached drafts when offline, with recovery copies on conflicting refreshes.
 - A minimal monochrome interface, solid cursor, undo/redo and keyboard selection.
-- Relative sync timestamps; manual refresh; a library launcher with custom cover art.
+- Relative sync timestamps, manual refresh, and a library launcher with custom cover art.
+- Portrait and landscape writing modes, adjustable text size, and a direct return to the Kindle library.
+- Filtering of stray Bluetooth modifier-key characters without disabling capitalization or shortcuts.
 
 ## Compatibility
 
-| Component | Status |
-| --- | --- |
-| Kindle Paperwhite (10th generation / PW4), firmware 5.18.1, ARMv7 | V3.2 prototype tested on a real device |
-| Bluetooth physical keyboard | Required; must already send keystrokes to KindleOS |
-| Kindle scriptlet support, Mesquite/WAF, SQLite and root shell | Required |
-| Public 1.0.0 fresh installer | Tested with simulated system tools; **not yet verified on a clean physical Kindle** |
-| Other Kindle models and firmware | Experimental / untested |
+| Kindle | Firmware | Validation |
+| --- | --- | --- |
+| Paperwhite (10th generation / PW4) | 5.18.1 | V3.2 editor and Google Docs synchronization tested on device |
+| Kindle Basic (8th generation / KT3) | 5.14.1 | Public 1.0.0 fresh install and Google Docs authentication tested on device |
+| Other models / firmware | — | Untested |
 
-The public release is derived from the working V3.2 prototype. It keeps its editor and adds a configurable backend and fresh installation procedure. It does not jailbreak your Kindle or install Bluetooth support.
+Both tested devices are ARMv7 with a working Bluetooth keyboard, jailbreak, Mesquite/WAF, and root scriptlet support. The 1.1.0 consolidated release has passed offline regression tests; not every new feature or the complete new installer has been independently tested on both physical devices. Volume-knob support depends on whether the firmware forwards media-key events to the editor.
+
+Kindle Writer does not jailbreak the device or install Bluetooth drivers.
 
 ## Get started
 
-1. Read the [installation guide](docs/INSTALL.md) and confirm your Kindle supports the prerequisites.
-2. Set up your **own** Google Apps Script deployment and dedicated Drive writing folder.
-3. Extract the complete release (or GitHub's **Code → Download ZIP**) and configure its private `config` file.
-4. Follow the device installation steps, reboot, and select **Kindle Writer** from the library.
+1. Check the [installation guide](docs/INSTALL.md) and verify the prerequisites.
+2. Set up your own Google Apps Script deployment and designated Drive writing folder.
+3. Download and extract the release, create your private `config` file, and supply a compatible HTTP helper if necessary.
+4. Copy the folder and the provided installation scriptlet to your Kindle over USB. **No SSH is required** if root scriptlets work on your device.
+5. Run the installer with Wi-Fi connected, reboot, and open Kindle Writer from the library.
 
-The fresh installer does not overwrite an existing Kindle Writer installation. It creates a single WAF registration after backing up the app registry and testing the local Google Docs connection.
+Already installed? Follow the [upgrade instructions](docs/INSTALL.md#upgrading-an-existing-installation) instead. Existing Google Docs deployments, credentials, and local drafts are kept. The fresh installer refuses to overwrite an installed copy.
 
 ## How it works
 
@@ -74,7 +77,8 @@ No project-hosted service, third-party cloud endpoint, API key shared between us
 | `bridge/` | Loopback-only HTTP/CGI bridge and library launcher |
 | `backend/Code.gs` | Google Apps Script web API |
 | `assets/` | Original launcher cover |
-| `install.sh` | Fresh-install script |
+| `install.sh` / `update.sh` | Fresh installation and existing-install upgrade |
+| `scriptlets/` | Compatibility check, installation, and upgrade launchers for USB-only setup |
 | `config.example` | Placeholder-only private configuration template |
 | `docs/` | Setup, usage and security notes |
 | `tests/` | Offline regression tests |

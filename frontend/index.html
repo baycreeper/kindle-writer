@@ -4,13 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kindle Writer</title>
-    <link rel="stylesheet" href="style.css?v=32">
+    <link rel="stylesheet" href="style.css?v=35">
 </head>
 <body>
     <main id="app">
         <section id="home" style="display: block;">
             <div id="home-header">
                 <h1>Your Documents</h1>
+                <button id="exit-writer" type="button" aria-label="Exit to Kindle library" title="Exit to Kindle library"><span class="house-icon" aria-hidden="true"><span class="house-door"></span></span></button>
                 <button id="new-document" type="button" aria-label="New document" title="New document">+</button>
             </div>
             <p id="home-status">Connecting to Google Docs...</p>
@@ -29,9 +30,12 @@
                 <button id="home-button" type="button">Home</button>
                 <button id="save-document" type="button">Save</button>
                 <button id="refresh-document" type="button">Refresh</button>
+                <button id="rotate-document" type="button" title="Switch to landscape">Rotate</button>
             </div>
 
             <div id="document-content" tabindex="0" role="textbox" aria-label="Document text" aria-multiline="true"><span id="writing-before"></span><span id="caret-before" class="writing-caret"></span><span id="writing-selected"></span><span id="caret-after" class="writing-caret"></span><span id="writing-after"></span><span id="writing-placeholder">Start writing...</span></div>
+
+            <div id="display-notice" role="status" style="display: none;"></div>
 
             <footer id="sync-status">
                 <span id="refresh-status">Last Refreshed: Never</span>
@@ -51,6 +55,6 @@
         </section>
     </main>
     <script src="bridge-config.js"></script>
-    <script src="script.js?v=32"></script>
+    <script src="script.js?v=36"></script>
 </body>
 </html>

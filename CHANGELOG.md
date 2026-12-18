@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0
+
+- Confirmed public 1.0.0 fresh installation on Kindle Basic 8th generation (5.14.1); documented it alongside the tested PW4 prototype.
+- Added USB-only compatibility check, install and upgrade scriptlets.
+- Fixed stray X11 modifier key symbols from Shift, Ctrl, Caps Lock, Alt and Windows keys in both the editor and rename field.
+- Added native portrait/landscape switching, including the opposite landscape direction.
+- Added persistent editor text sizing via supported volume events and Ctrl+plus/minus/0.
+- Added a house button returning to the Kindle library through an authenticated fixed local bridge action.
+- Consolidated upgrades while preserving the Google backend, credentials, and local cache.
+- Expanded simulated tests. Native media-key delivery and the full consolidated release still need broader hardware testing.
+
 ## 1.0.0 — first public release
 
 Derived from the hardware-tested Kindle Writer V3.2 prototype.

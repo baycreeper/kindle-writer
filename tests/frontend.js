@@ -22,6 +22,8 @@ const cache={};
 const requests=[];
 const db={};
 let offline=false;
+let homeFail=false;
+let homeCalls=0;
 let lastId=0;
 class XHR{
   open(method,url){assert.equal(method,'POST');assert.equal(url,'http://127.0.0.1:17643/cgi-bin/api');}
@@ -35,7 +37,11 @@ class XHR{
     this.reply=()=>{
       const doc=db[req.id];
       let result;
-      if(offline)result={success:false,error:'Offline'};
+      if(req.action==='kindleHome'){
+        homeCalls++;
+        result=homeFail?{success:false,error:'Unable to open Kindle library'}:{success:true};
+      }
+      else if(offline)result={success:false,error:'Offline'};
       else if(req.action==='list')result={success:true,documents:Object.values(db).map(d=>({id:d.id,title:d.title,modifiedTime:d.modifiedTime}))};
       else if(req.action==='create'){
         const existing=Object.values(db).find(d=>d.clientId===req.clientId);
@@ -61,12 +67,21 @@ class XHR{
   abort(){}
 }
 const pending=[];
+const orientationCalls=[];
+const windowListeners={};
 const window={
+  innerWidth:600, innerHeight:800,
+  kindle:{device:{setOrientation(target){
+    orientationCalls.push(target);
+    if(target==='landscapeRight'){window.innerWidth=800;window.innerHeight=600;}
+    else if(target==='portraitUp'){window.innerWidth=600;window.innerHeight=800;}
+    windowListeners.resize();
+  }}},
   nativeBridge:{hideKb(){}},
   KINDLE_WRITER_BRIDGE:{url:'http://127.0.0.1:17643/cgi-bin/api',key:'bridge-key'},
   localStorage:{setItem(k,v){cache[k]=v;},getItem(k){return cache[k]||null;}},
   setTimeout(fn,ms){const id=nextTimer++;timers.set(id,{fn,at:time+ms});return id;},
-  clearTimeout(id){timers.delete(id);},setInterval(fn){intervals.push(fn);},addEventListener(){}
+  clearTimeout(id){timers.delete(id);},setInterval(fn){intervals.push(fn);},addEventListener(name,fn){windowListeners[name]=fn;}
 };
 vm.runInContext(script,vm.createContext({document,window,Date:FakeDate,Boolean,Math,String,XMLHttpRequest:XHR}));
 const el=id=>elements[id], click=id=>{time+=1000;el(id).emit('click');};
@@ -74,10 +89,91 @@ const reply=()=>{assert.ok(pending.length,'expected pending API');pending.shift(
 function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){timers.delete(id);t.fn();}for(const fn of intervals)fn();}
 const key=(k,keyCode=0,opts={})=>{document.emit('keydown',{key:k,keyCode,...opts});if(k&&k.length===1)document.emit('keypress',{key:k,charCode:k.charCodeAt(0),...opts});document.emit('keyup',{key:k,keyCode,...opts});};
 const text=()=>el('writing-before').textContent+el('writing-selected').textContent+el('writing-after').textContent;
+const renameText=()=>el('rename-before').textContent+el('rename-selected').textContent+el('rename-after').textContent;
+function legacyKey(code, char, opts={}) {
+  document.emit('keydown',{keyCode:code,...opts});
+  if(char!==null)document.emit('keypress',{charCode:char.charCodeAt(0),...opts});
+  document.emit('keyup',{keyCode:code,...opts});
+}
+function rogueModifiers(readText) {
+  const before=readText();
+  const names=['Shift','Shift','Control','Control','CapsLock','ShiftLock','Meta','Meta','Alt','Alt','Super','Super','Hyper','Hyper'];
+  const virtual=[16,16,17,17,20,20,91,92,18,18,91,92,224,224];
+  for(let i=0;i<names.length;i++) {
+    const raw=0xFFE1+i;
+    // A legacy keydown followed by a bogus printable keypress.
+    legacyKey(virtual[i],String.fromCharCode(raw));
+    // The raw key symbol may arrive as a modern "key" string too.
+    key(String.fromCharCode(raw),raw);
+    // Stray keypress even without a preceding keydown.
+    document.emit('keypress',{which:raw});
+    document.emit('keyup',{});
+    // A proper modifier name should never insert text.
+    key(names[i],virtual[i]);
+    assert.equal(readText(),before,'modifier '+names[i]+' must not insert text');
+  }
+}
+
 db.remote={id:'remote',title:'Existing Doc',content:'Remote text\n',revisionId:'rev0',modifiedTime:time};
 reply();assert.equal(el('document-list').children.length,1);
+offline=true;
+click('exit-writer');assert.equal(el('exit-writer').disabled,true);
+assert.equal(requests.at(-1).action,'kindleHome');
+const reqCount=requests.length;
+click('exit-writer');click('new-document');assert.equal(requests.length,reqCount);
+reply();assert.equal(homeCalls,1);assert.equal(el('exit-writer').disabled,false);
+homeFail=true;click('exit-writer');reply();
+assert.equal(homeCalls,2);assert.match(el('home-status').textContent,/Unable to open Kindle library/);
+homeFail=false;offline=false;
 el('document-list').children[0].children[0].emit('click');
 reply();assert.equal(text(),'Remote text');
+assert.equal(el('document-content').style.fontSize,'20px');
+click('document-content');
+click('rotate-document');assert.equal(orientationCalls.at(-1),'landscapeRight');
+assert.equal(window.innerWidth,800);
+assert.equal(el('rotate-document').textContent,'Portrait');assert.equal(text(),'Remote text');
+assert.equal(document.activeElement,el('document-content'));
+advance(1600);
+click('rotate-document');assert.equal(orientationCalls.at(-1),'portraitUp');
+assert.equal(window.innerWidth,600);advance(1600);
+assert.equal(el('rotate-document').textContent,'Rotate');
+const realKindle=window.kindle;window.kindle=undefined;
+click('rotate-document');assert.match(el('display-notice').textContent,/unavailable/);
+window.kindle=realKindle;advance(1800);
+click('document-content'); // close toolbar
+key('AudioVolumeUp',175);assert.equal(el('document-content').style.fontSize,'22px');
+key('AudioVolumeDown',174);assert.equal(el('document-content').style.fontSize,'20px');
+legacyKey(175,null);assert.equal(el('document-content').style.fontSize,'22px');
+legacyKey(0x1008FF11,null);assert.equal(el('document-content').style.fontSize,'20px');
+document.emit('keypress',{charCode:0x1008FF13});document.emit('keyup',{});
+assert.equal(el('document-content').style.fontSize,'22px');
+key('AudioVolumeMute',173);assert.equal(el('document-content').style.fontSize,'22px');
+key('-',189,{ctrlKey:true});assert.equal(el('document-content').style.fontSize,'20px');
+for(let i=0;i<20;i++)key('AudioVolumeUp',175);
+assert.equal(el('document-content').style.fontSize,'36px');
+for(let i=0;i<20;i++)key('AudioVolumeDown',174);
+assert.equal(el('document-content').style.fontSize,'14px');
+key('+',187,{ctrlKey:true,shiftKey:true});assert.equal(el('document-content').style.fontSize,'16px');
+key('0',48,{ctrlKey:true});assert.equal(el('document-content').style.fontSize,'20px');
+assert.equal(cache['kindle-writer-font-size'],'20');
+assert.equal(text(),'Remote text');
+rogueModifiers(text);
+// Hold Shift while typing both a capital and a colon through older WebKit.
+document.emit('keydown',{keyCode:16,shiftKey:true});
+document.emit('keypress',{charCode:0xFFE1,shiftKey:true});
+legacyKey(65,'A',{shiftKey:true});
+legacyKey(186,':',{shiftKey:true});
+document.emit('keyup',{keyCode:16});
+assert.equal(text(),'A:Remote text');
+// Shift+Left still selects text; Ctrl+C/X/V and Ctrl+A remain functional.
+key('ArrowLeft',37,{shiftKey:true});assert.equal(el('writing-selected').textContent,':');
+key('c',67,{ctrlKey:true});key('x',88,{ctrlKey:true});assert.equal(text(),'ARemote text');
+key('v',86,{ctrlKey:true});assert.equal(text(),'A:Remote text');
+key('Backspace',8);key('Backspace',8);
+legacyKey(219,'[');key('£');key('Backspace',8);key('Backspace',8);
+assert.equal(text(),'Remote text');
+// Caps Lock key does not add text; the following capital is accepted.
+legacyKey(20,String.fromCharCode(0xFFE5));legacyKey(66,'B');assert.equal(text(),'BRemote text');key('Backspace',8);
 key('!');assert.equal(text(),'!Remote text'); // default caret at beginning
 advance(2500);assert.equal(requests.at(-1).action,'update');
 assert.equal(requests.at(-1).baseContent,'Remote text\n');
@@ -92,7 +188,13 @@ assert.match(el('refresh-status').textContent,/Last Refreshed: \d+:\d\d (AM|PM)/
 click('document-title-display');
 assert.equal(el('rename-overlay').style.display,'block');
 assert.equal(el('rename-selected').textContent,'Existing Doc');
-key('N');key('e');key('w');key('Enter',13);
+rogueModifiers(renameText);
+assert.equal(el('rename-selected').textContent,'Existing Doc');
+document.emit('keydown',{keyCode:16,shiftKey:true});
+document.emit('keypress',{charCode:0xFFE1,shiftKey:true});
+legacyKey(78,'N',{shiftKey:true});
+document.emit('keyup',{keyCode:16});
+key('e');key('w');key('Enter',13);
 assert.equal(requests.at(-1).action,'rename');assert.equal(requests.at(-1).title,'New');
 assert.equal(text(),'!Remote text');
 reply();assert.equal(db.remote.title,'New');assert.equal(el('document-title-display').textContent,'New');
@@ -139,3 +241,9 @@ const confirm=el('document-list').children.find(r=>r.children[0].textContent.inc
 time+=1000;confirm.children[2].emit('click');reply();
 assert.ok(!db[created.id]);assert.ok(db.remote);
 console.log('PASS: list, get, direct typing, format-aware request fields, autosave, conflict, durable recovery draft, create while typing, terminal newlines, offline cache, retry, confirmed trash, title edit using both modern and legacy key events, rename conflict and offline retry, timestamp transitions.');
+
+console.log('PASS: all 14 X11 modifier keysym codes blocked in both editor and rename field; shifted capitals, punctuation, legacy bracket, ordinary pound, Caps Lock, selection and clipboard retained.');
+
+console.log('PASS: native landscape/portrait requests, missing-native graceful message, volume and shortcut font changes, bounds, preference persistence, no stray text.');
+
+console.log('PASS: offline library exit request, double-tap prevention, failure feedback, and unchanged document list.');

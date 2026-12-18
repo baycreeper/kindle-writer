@@ -1,5 +1,5 @@
 /**
- * Kindle Writer — Google Docs backend, public release 1.0.0.
+ * Kindle Writer — Google Docs backend, compatible with public releases 1.0.0 and 1.1.0.
  * Configure KINDLE_FOLDER_ID in Script Properties and run setupSecret once.
  * Text-only editing; format outside the changed range remains untouched.
  */
