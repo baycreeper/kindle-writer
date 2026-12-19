@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Add a live word-count toggle to the editor toolbar, centered in the existing footer; remember visibility locally.
+- Reset the normal Kindle inactivity countdown on keyboard activity through a fixed, authenticated local action, at most every 15 seconds. No idle heartbeat, cloud request, or persistent power setting change.
+- Intercept Shift+C in legacy keydown handling without duplicating keypress events or altering Ctrl+C.
+- Identify the native Awesome window-manager Shift+C/X toolbar shortcuts; provide an explicit opt-in, guarded system remapping to Ctrl+Alt+Shift+C/X with original/patched backups and restore script. Verified after reboot on PW4 5.18.1; not yet physically verified on KT3 5.14.1.
+- Expand offline tests covering legacy keyboard input, activity limiting, live word counts, stored preferences, and guarded remapping/restore.
+- Normal install/upgrade keeps the system root filesystem untouched and requires no Apps Script redeployment.
+
 ## 1.1.0
 
 - Confirmed public 1.0.0 fresh installation on Kindle Basic 8th generation (5.14.1); documented it alongside the tested PW4 prototype.

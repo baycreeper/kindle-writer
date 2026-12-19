@@ -24,3 +24,8 @@ kindle-writer-*-update.txt
 kindle-writer-install.txt
 kindle-writer-check.txt
 kindle-writer-update.txt
+
+# Native shortcut configuration snapshots and reports
+system-shortcut-backup/
+kindle-writer-shift-c-*.txt
+kindle-writer-system-shortcut-*.txt

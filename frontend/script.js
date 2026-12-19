@@ -4,6 +4,12 @@
     var home = document.getElementById("home");
     var editor = document.getElementById("editor");
     var titleDisplay = document.getElementById("document-title-display");
+    var syncStatus = document.getElementById("sync-status");
+    var wordCountButton = document.getElementById("word-count-button");
+    var wordCountDisplay = document.getElementById("word-count-display");
+    var wordCountVisible = false;
+    var lastCountedText = null;
+    var WORD_COUNT_KEY = "kindle-writer-word-count-visible";
     var content = document.getElementById("document-content");
     var toolbar = document.getElementById("toolbar");
     var beforeText = document.getElementById("writing-before");
@@ -60,6 +66,8 @@
     var redo = [];
     var internalClipboard = "";
     var handledKeyDown = false;
+    var lastTypingActivity = null;
+    var TYPING_ACTIVITY_INTERVAL = 15000;
 
     var HEADER_HEIGHT = 49;
     var TOOLBAR_HEIGHT = 58;
@@ -261,6 +269,45 @@
             if (key === "0" || code === 48 || code === 96) { return 0; }
         }
         return null;
+    }
+
+    // Lightweight, whitespace-delimited local count. No request to Drive.
+    // Recount only when the body actually changes and the count is visible.
+    function updateWordCount() {
+        if (!wordCountVisible || writing === lastCountedText) { return; }
+        lastCountedText = writing;
+        var matches = writing.match(/\S+/g);
+        var count = matches ? matches.length : 0;
+        var label = String(count).replace(/\B(?=(\d{3})+(?!\d))/g, ",") +
+            (count === 1 ? " word" : " words");
+        if (wordCountDisplay.textContent !== label) {
+            wordCountDisplay.textContent = label;
+        }
+    }
+
+    function setWordCountVisible(visible) {
+        wordCountVisible = Boolean(visible);
+        syncStatus.className = wordCountVisible ? "word-count-visible" : "";
+        wordCountDisplay.style.display = wordCountVisible ? "block" : "none";
+        wordCountButton.className = wordCountVisible ? "active" : "";
+        wordCountButton.title = wordCountVisible ? "Hide word count" : "Show word count";
+        if (wordCountButton.setAttribute) {
+            wordCountButton.setAttribute("aria-pressed", wordCountVisible ? "true" : "false");
+        }
+        updateWordCount();
+    }
+
+    function loadWordCountPreference() {
+        var visible = false;
+        try { visible = window.localStorage.getItem(WORD_COUNT_KEY) === "true"; } catch (e) {}
+        setWordCountVisible(visible);
+    }
+
+    function toggleWordCount() {
+        if (!editorOpen || renameSession) { return; }
+        setWordCountVisible(!wordCountVisible);
+        try { window.localStorage.setItem(WORD_COUNT_KEY, String(wordCountVisible)); } catch (e) {}
+        focusWritingField();
     }
 
     function setToolbarVisible(visible) {
@@ -556,6 +603,7 @@
     }, true);
 
     bindTap(rotateButton, toggleOrientation, true);
+    bindTap(wordCountButton, toggleWordCount, true);
 
     bindTap(content, function (event, point) {
         placeCaretAtPoint(point);
@@ -734,6 +782,7 @@
         caretBefore.style.display = caret <= anchor ? "inline-block" : "none";
         caretAfter.style.display = caret > anchor ? "inline-block" : "none";
         placeholder.style.display = writing.length === 0 ? "inline" : "none";
+        updateWordCount();
         keepCaretVisible();
     }
 
@@ -985,6 +1034,41 @@
         handledKeyDown = true;
     }
 
+    // Old Kindle WebKit may expose C only as a virtual key on keydown.
+    // Claim Shift+C here, before the native chrome can act on it; do not
+    // infer other printable characters from virtual keys or alter Ctrl+C.
+    function shiftedC(event) {
+        if (!event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) {
+            return null;
+        }
+        var key = event.key || "";
+        if (key === "C" || key === "c") { return key; }
+        // If modern WebKit supplied some other actual character, respect it.
+        if (key.length === 1) { return null; }
+        if (event.code === "KeyC" || event.keyCode === 67 ||
+            event.which === 67 || /^U\+0043$/i.test(event.keyIdentifier || "")) {
+            return "C";
+        }
+        return null;
+    }
+
+    function consumeShiftedC(event) {
+        consume(event);
+        if (event.stopImmediatePropagation) { event.stopImmediatePropagation(); }
+    }
+
+    // Reset the normal native inactivity timer on actual keyboard input,
+    // not on autosaves or an interval. No background keep-awake heartbeat.
+    function recordTypingActivity() {
+        if (leavingWriter || document.hidden || document.webkitHidden) { return; }
+        var now = new Date().getTime();
+        if (lastTypingActivity !== null && now >= lastTypingActivity &&
+            now - lastTypingActivity < TYPING_ACTIVITY_INTERVAL) { return; }
+        lastTypingActivity = now;
+        // Local-only; failure must never interrupt typing or document sync.
+        api({ action: "typingActivity" }, function () {}, 3000);
+    }
+
     function handleSpecialKey(event) {
         var code = event.keyCode || event.which || 0;
         var key = event.key || "";
@@ -1085,6 +1169,13 @@
             if (isVolumeMute(event, false) || fontSizeCommand(event, false) !== null) {
                 consume(event); return;
             }
+            recordTypingActivity();
+            var renameC = shiftedC(event);
+            if (renameC !== null) {
+                consumeShiftedC(event);
+                renameReplace(renameC);
+                return;
+            }
             handleRenameKey(event); return;
         }
         if (!editorOpen || !currentDraft) { return; }
@@ -1095,6 +1186,13 @@
         if (fontCommand !== null) {
             adjustFontSize(fontCommand);
             consume(event);
+            return;
+        }
+        recordTypingActivity();
+        var capitalC = shiftedC(event);
+        if (capitalC !== null) {
+            consumeShiftedC(event);
+            replaceSelection(capitalC);
             return;
         }
         if (handleSpecialKey(event)) { return; }
@@ -1121,7 +1219,10 @@
             }
             if (!handledKeyDown && !event.ctrlKey && !event.metaKey && !event.altKey) {
                 var renameCode = event.charCode || event.which || 0;
-                if (renameCode >= 32 && renameCode !== 127) { renameReplace(String.fromCharCode(renameCode)); }
+                if (renameCode >= 32 && renameCode !== 127) {
+                    recordTypingActivity();
+                    renameReplace(String.fromCharCode(renameCode));
+                }
             }
             consume(event); return;
         }
@@ -1141,6 +1242,7 @@
         if (event.ctrlKey || event.metaKey || event.altKey) { return; }
         var code = event.charCode || event.which || 0;
         if (code >= 32 && code !== 127) {
+            recordTypingActivity();
             replaceSelection(String.fromCharCode(code));
             consume(event);
         }
@@ -1651,6 +1753,7 @@
     // Always start at the document list on a fresh process launch.
     loadCache();
     loadFontSize();
+    loadWordCountPreference();
     updateRotateButton();
     showHome();
 })();

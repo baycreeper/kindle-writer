@@ -24,6 +24,7 @@ const db={};
 let offline=false;
 let homeFail=false;
 let homeCalls=0;
+let activityFail=false;
 let lastId=0;
 class XHR{
   open(method,url){assert.equal(method,'POST');assert.equal(url,'http://127.0.0.1:17643/cgi-bin/api');}
@@ -41,6 +42,7 @@ class XHR{
         homeCalls++;
         result=homeFail?{success:false,error:'Unable to open Kindle library'}:{success:true};
       }
+      else if(req.action==='typingActivity')result=activityFail?{success:false,error:'Unavailable'}:{success:true};
       else if(offline)result={success:false,error:'Offline'};
       else if(req.action==='list')result={success:true,documents:Object.values(db).map(d=>({id:d.id,title:d.title,modifiedTime:d.modifiedTime}))};
       else if(req.action==='create'){
@@ -62,7 +64,8 @@ class XHR{
       this.responseText=JSON.stringify(result);this.status=200;this.readyState=4;
       this.onreadystatechange();
     };
-    pending.push(this);
+    // Local activity pulses finish independently of cloud requests.
+    if(req.action==='typingActivity')this.reply();else pending.push(this);
   }
   abort(){}
 }
@@ -88,6 +91,7 @@ const el=id=>elements[id], click=id=>{time+=1000;el(id).emit('click');};
 const reply=()=>{assert.ok(pending.length,'expected pending API');pending.shift().reply();};
 function advance(ms){time+=ms;for(const [id,t] of [...timers])if(t.at<=time){timers.delete(id);t.fn();}for(const fn of intervals)fn();}
 const key=(k,keyCode=0,opts={})=>{document.emit('keydown',{key:k,keyCode,...opts});if(k&&k.length===1)document.emit('keypress',{key:k,charCode:k.charCodeAt(0),...opts});document.emit('keyup',{key:k,keyCode,...opts});};
+const activityCount=()=>requests.filter(r=>r.action==='typingActivity').length;
 const text=()=>el('writing-before').textContent+el('writing-selected').textContent+el('writing-after').textContent;
 const renameText=()=>el('rename-before').textContent+el('rename-selected').textContent+el('rename-after').textContent;
 function legacyKey(code, char, opts={}) {
@@ -157,7 +161,50 @@ key('+',187,{ctrlKey:true,shiftKey:true});assert.equal(el('document-content').st
 key('0',48,{ctrlKey:true});assert.equal(el('document-content').style.fontSize,'20px');
 assert.equal(cache['kindle-writer-font-size'],'20');
 assert.equal(text(),'Remote text');
+const firstActivity=activityCount();
+assert.equal(firstActivity,0,'no pulse from navigation or volume controls');
 rogueModifiers(text);
+assert.equal(activityCount(),firstActivity,'modifier noise is not activity');
+// Simulate old WebKit where Shift+C is swallowed unless keydown is canceled.
+let cancelled=false, stopped=false;
+document.emit('keydown',{keyCode:67,shiftKey:true,preventDefault(){cancelled=true;},stopImmediatePropagation(){stopped=true;}});
+assert.ok(cancelled && stopped,'Shift+C must cancel native default before keypress');
+assert.equal(text(),'CRemote text');
+assert.equal(activityCount(),firstActivity+1,'first key resets inactivity');
+document.emit('keypress',{charCode:67,shiftKey:true});
+document.emit('keyup',{keyCode:67,shiftKey:true});
+assert.equal(text(),'CRemote text','no duplicate C if keypress arrives too');
+key('Backspace',8);
+legacyKey(67,'C',{shiftKey:true});
+key('C',67,{shiftKey:true});
+assert.equal(text(),'CCRemote text');
+key('Backspace',8);key('Backspace',8);
+document.emit('keydown',{keyIdentifier:'U+0043',shiftKey:true});
+document.emit('keyup',{});
+assert.equal(text(),'CRemote text');key('Backspace',8);
+legacyKey(99,'3',{shiftKey:true}); // numpad 3 virtual code, not a C
+assert.equal(text(),'3Remote text');key('Backspace',8);
+assert.equal(activityCount(),firstActivity+1,'rapid input coalesces');
+advance(2500); // flush ordinary save bookkeeping (text unchanged)
+const idleActivity=activityCount();
+advance(60000);
+assert.equal(activityCount(),idleActivity,'idle clock and autosave do not keep device awake');
+activityFail=true;
+key('c',67);
+assert.equal(text(),'cRemote text','typing unaffected if powerd unavailable');
+assert.equal(activityCount(),idleActivity+1,'new typing resets native inactivity');
+activityFail=false;
+key('Backspace',8);
+advance(16000);
+const laterActivity=activityCount();
+document.hidden=true;
+key('ArrowRight',39);
+assert.equal(activityCount(),laterActivity,'hidden app cannot request activity');
+document.hidden=false;
+key('ArrowLeft',37);
+assert.equal(activityCount(),laterActivity+1,'visible keyboard navigation resets timer');
+// Refresh the test document so the following timestamp assertions still start fresh.
+click('document-content');click('refresh-document');reply();
 // Hold Shift while typing both a capital and a colon through older WebKit.
 document.emit('keydown',{keyCode:16,shiftKey:true});
 document.emit('keypress',{charCode:0xFFE1,shiftKey:true});
@@ -189,6 +236,10 @@ click('document-title-display');
 assert.equal(el('rename-overlay').style.display,'block');
 assert.equal(el('rename-selected').textContent,'Existing Doc');
 rogueModifiers(renameText);
+assert.equal(el('rename-selected').textContent,'Existing Doc');
+legacyKey(67,'C',{shiftKey:true});
+assert.equal(renameText(),'C');
+key('Escape',27);click('document-title-display');
 assert.equal(el('rename-selected').textContent,'Existing Doc');
 document.emit('keydown',{keyCode:16,shiftKey:true});
 document.emit('keypress',{charCode:0xFFE1,shiftKey:true});
@@ -247,3 +298,56 @@ console.log('PASS: all 14 X11 modifier keysym codes blocked in both editor and r
 console.log('PASS: native landscape/portrait requests, missing-native graceful message, volume and shortcut font changes, bounds, preference persistence, no stray text.');
 
 console.log('PASS: offline library exit request, double-tap prevention, failure feedback, and unchanged document list.');
+
+console.log('PASS: Shift+C keydown-only, duplicate suppression, title typing, numpad distinction, and activity-only rate limiting; errors do not block typing.');
+// Exercise the live word count after the main editor regression suite.
+const countLabel=()=>el('word-count-display').textContent;
+const visible=()=>el('word-count-display').style.display==='block';
+assert.equal(visible(),false,'count is hidden by default');
+const remoteRow=el('document-list').children.find(r=>r.children[0].textContent.includes('Changed elsewhere'));
+remoteRow.children[0].emit('click');reply();
+assert.equal(text(),'Other device');
+click('document-content');
+const callsBeforeToggle=requests.length;
+click('word-count-button');
+assert.equal(requests.length,callsBeforeToggle,'toggle is entirely local');
+assert.equal(visible(),true);
+assert.equal(countLabel(),'2 words');
+assert.equal(el('word-count-button').className,'active');
+assert.equal(el('sync-status').className,'word-count-visible');
+assert.equal(el('editor-header').className,'','title is not narrowed');
+assert.equal(document.activeElement,el('document-content'),'focus stays in writer');
+assert.equal(cache['kindle-writer-word-count-visible'],'true');
+// Count follows the actual document, not title, selection or placeholder.
+key('a',65,{ctrlKey:true});
+assert.equal(countLabel(),'2 words');
+document.emit('paste',{clipboardData:{getData(){return 'one  two\n\tthree';}}});
+assert.equal(countLabel(),'3 words');
+assert.equal(el('toolbar').style.display,'none');
+key('z',90,{ctrlKey:true});assert.equal(countLabel(),'2 words');
+key('z',90,{ctrlKey:true,shiftKey:true});assert.equal(countLabel(),'3 words');
+key('a',65,{ctrlKey:true});key('Backspace',8);
+assert.equal(countLabel(),'0 words');
+key('a',65,{ctrlKey:true});key('X',88);assert.equal(countLabel(),'1 word');
+key('a',65,{ctrlKey:true});document.emit('paste',{clipboardData:{getData(){return 'Other device';}}});
+assert.equal(countLabel(),'2 words');
+advance(2500);
+click('document-content');click('word-count-button');
+assert.equal(visible(),false);
+assert.equal(el('sync-status').className,'','original two-column footer restored');
+assert.equal(cache['kindle-writer-word-count-visible'],'false');
+click('word-count-button');assert.equal(visible(),true);
+assert.equal(countLabel(),'2 words');
+click('document-title-display');key('x',88);key('Escape',27);
+assert.equal(countLabel(),'2 words');
+db.remote.content='The count follows refresh\n';db.remote.revisionId='word-count-refresh';db.remote.modifiedTime=++time;
+click('refresh-document');reply();
+assert.equal(countLabel(),'4 words');
+// Showed preference remains when changing documents and opening an empty draft.
+click('document-content');click('home-button');reply();
+click('new-document');reply();
+assert.equal(visible(),true);assert.equal(countLabel(),'0 words');
+// Simulated relaunch restores the stored display preference.
+vm.runInContext(script,vm.createContext({document,window,Date:FakeDate,Boolean,Math,String,XMLHttpRequest:XHR}));
+assert.equal(visible(),true);
+console.log('PASS: live count, local toggle, focus, selection, paste, undo/redo, empty/singular/plural, refresh, navigation, and preference reload.');

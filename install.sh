@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kindle Writer 1.1.0 public release. Fresh installation only.
+# Kindle Writer 1.2.0 public release. Fresh installation only.
 # Uses the same WAF ID and USB-storage layout as the tested V3.2 prototype.
 set -eu
 umask 077
@@ -91,5 +91,5 @@ SQL
 cp "$SRC/bridge/KindleWriter.sh" "$LAUNCHER"
 rm -f "$ROOT/install.incomplete"
 sync
-echo "Kindle Writer 1.1.0 installed. Reboot then launch Kindle Writer from your library."
+echo "Kindle Writer 1.2.0 installed. Reboot then launch Kindle Writer from your library."
 echo "Keep your config private; remove the extra config copy from the extracted release folder."

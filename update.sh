@@ -1,5 +1,5 @@
 #!/bin/sh
-# Kindle Writer 1.1.0 — upgrade an existing V3.2/1.0.0/1.1.0 installation.
+# Kindle Writer 1.2.0 — upgrade an existing supported installation.
 # Preserve backend, private config, bridge key, launcher, cover and local cache.
 set -eu
 umask 077
@@ -37,7 +37,7 @@ done
 grep -Fq 'kindle-writer-v3-cache' "$APP/script.js" || die "Unrecognized existing Kindle Writer editor."
 grep -Fq 'Unauthorized local request' "$ROOT/bridge-api" || die "Unrecognized local bridge."
 for f in frontend/index.html frontend/style.css frontend/script.js bridge/bridge-api; do
-    [ -f "$SRC/$f" ] || die "Extract the complete 1.1.0 release first."
+    [ -f "$SRC/$f" ] || die "Extract the complete 1.2.0 release first."
 done
 [ -f "$DB" ] || die "App registry missing."
 command -v sqlite3 >/dev/null 2>&1 || die "SQLite unavailable."
@@ -92,6 +92,6 @@ done
 mv -f "$STAGE/bridge-api" "$ROOT/bridge-api"
 DONE=1
 sync
-echo "Kindle Writer 1.1.0 updated. Reboot before launching."
+echo "Kindle Writer 1.2.0 updated. Reboot before launching."
 echo "Previous UI and bridge backed up to: $BACKUP"
 echo "Existing Google config, cache, launcher, and backend are unchanged."

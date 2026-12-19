@@ -12,7 +12,7 @@ REPORT=/mnt/us/kindle-writer-update.txt
     echo "Kernel: $(uname -r)"
     echo
     if [ ! -f "$SRC/update.sh" ]; then
-        echo "ERROR: Copy the complete 1.1.0 release as kindle-writer-public to USB root."
+        echo "ERROR: Copy the complete 1.2.0 release as kindle-writer-public to USB root."
         exit 1
     fi
     sh "$SRC/update.sh" --upgrade

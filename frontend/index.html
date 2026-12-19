@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kindle Writer</title>
-    <link rel="stylesheet" href="style.css?v=35">
+    <link rel="stylesheet" href="style.css?v=37">
 </head>
 <body>
     <main id="app">
@@ -31,6 +31,7 @@
                 <button id="save-document" type="button">Save</button>
                 <button id="refresh-document" type="button">Refresh</button>
                 <button id="rotate-document" type="button" title="Switch to landscape">Rotate</button>
+                <button id="word-count-button" type="button" title="Show word count" aria-pressed="false">Words</button>
             </div>
 
             <div id="document-content" tabindex="0" role="textbox" aria-label="Document text" aria-multiline="true"><span id="writing-before"></span><span id="caret-before" class="writing-caret"></span><span id="writing-selected"></span><span id="caret-after" class="writing-caret"></span><span id="writing-after"></span><span id="writing-placeholder">Start writing...</span></div>
@@ -39,6 +40,7 @@
 
             <footer id="sync-status">
                 <span id="refresh-status">Last Refreshed: Never</span>
+                <span id="word-count-display" style="display: none;" aria-label="Document word count">0 words</span>
                 <span id="save-status">Last Synced: Never</span>
             </footer>
             <div id="rename-overlay" style="display: none;" role="dialog" aria-label="Rename document">
@@ -55,6 +57,6 @@
         </section>
     </main>
     <script src="bridge-config.js"></script>
-    <script src="script.js?v=36"></script>
+    <script src="script.js?v=39"></script>
 </body>
 </html>

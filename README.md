@@ -18,16 +18,19 @@ Turn an E Ink Kindle and a physical keyboard into a dedicated writing device. Ki
 - Relative sync timestamps, manual refresh, and a library launcher with custom cover art.
 - Portrait and landscape writing modes, adjustable text size, and a direct return to the Kindle library.
 - Filtering of stray Bluetooth modifier-key characters without disabling capitalization or shortcuts.
+- A toggleable, live word count centered between refresh and sync timestamps; visibility is remembered.
+- Keyboard-triggered inactivity resets for compatible firmware, with normal sleep when idle.
+- An optional, reversible remedy for KindleOS intercepting Shift+C and Shift+X.
 
 ## Compatibility
 
 | Kindle | Firmware | Validation |
 | --- | --- | --- |
-| Paperwhite (10th generation / PW4) | 5.18.1 | V3.2 editor and Google Docs synchronization tested on device |
-| Kindle Basic (8th generation / KT3) | 5.14.1 | Public 1.0.0 fresh install and Google Docs authentication tested on device |
+| Paperwhite (10th generation / PW4) | 5.18.1 | Editor and Google Docs sync tested; native Shift+C/X remapping verified on device |
+| Kindle Basic (8th generation / KT3) | 5.14.1 | Public 1.0.0 fresh install and Google Docs authentication tested; new system remapping not yet physically verified |
 | Other models / firmware | — | Untested |
 
-Both tested devices are ARMv7 with a working Bluetooth keyboard, jailbreak, Mesquite/WAF, and root scriptlet support. The 1.1.0 consolidated release has passed offline regression tests; not every new feature or the complete new installer has been independently tested on both physical devices. Volume-knob support depends on whether the firmware forwards media-key events to the editor.
+Both tested devices are ARMv7 with a working Bluetooth keyboard, jailbreak, Mesquite/WAF, and root scriptlet support. The 1.2.0 release has passed offline regression tests. Native shortcut remapping has been verified on PW4 but the complete upgrade and all features have not been independently tested on both devices. The normal installer never remaps system shortcuts. Volume-knob support depends on whether the firmware forwards media-key events to the editor.
 
 Kindle Writer does not jailbreak the device or install Bluetooth drivers.
 
@@ -40,6 +43,8 @@ Kindle Writer does not jailbreak the device or install Bluetooth drivers.
 5. Run the installer with Wi-Fi connected, reboot, and open Kindle Writer from the library.
 
 Already installed? Follow the [upgrade instructions](docs/INSTALL.md#upgrading-an-existing-installation) instead. Existing Google Docs deployments, credentials, and local drafts are kept. The fresh installer refuses to overwrite an installed copy.
+
+If Shift+C or Shift+X opens/closes the native toolbar instead of typing, see the [optional system shortcut fix](docs/INSTALL.md#optional-fix-native-shiftc-and-shiftx-shortcuts). This is a system-wide configuration change, not a standard installation step.
 
 ## How it works
 
@@ -67,7 +72,7 @@ No project-hosted service, third-party cloud endpoint, API key shared between us
 - Lists display the 50 most recently modified documents. Text is limited to 99,999 editable UTF-16 code units.
 - Offline caches are local to the Kindle and limited by its WebKit storage quota. They are a recovery aid, not a backup guarantee.
 - The app uses explicit revision checks rather than automatic merging. For conflicting edits, preserve local text and refresh carefully.
-- Root access and device modifications have risks. Test with disposable documents first; do not overwrite Kindle system files, disable TLS validation, or assume compatibility on another model.
+- Root access and device modifications have risks. Test with disposable documents first; do not manually overwrite Kindle system files, disable TLS validation, or assume compatibility on another model. The optional shortcut script modifies one narrowly matched system configuration with a backup and separate restore process.
 
 ## Project layout
 
@@ -78,7 +83,7 @@ No project-hosted service, third-party cloud endpoint, API key shared between us
 | `backend/Code.gs` | Google Apps Script web API |
 | `assets/` | Original launcher cover |
 | `install.sh` / `update.sh` | Fresh installation and existing-install upgrade |
-| `scriptlets/` | Compatibility check, installation, and upgrade launchers for USB-only setup |
+| `scriptlets/` | Compatibility check, installation, upgrade, and optional shortcut fix/restore scriptlets |
 | `config.example` | Placeholder-only private configuration template |
 | `docs/` | Setup, usage and security notes |
 | `tests/` | Offline regression tests |

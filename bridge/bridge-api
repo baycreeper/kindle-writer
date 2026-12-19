@@ -29,6 +29,18 @@ if [ "$payload" = '{"action":"kindleHome"}' ]; then
     exit 0
 fi
 
+# Bluetooth HID events do not always reset the device's sleep timer.
+# Reset the normal countdown only on authenticated local activity pulses;
+# do not disable the screensaver or change any persistent power settings.
+if [ "$payload" = '{"action":"typingActivity"}' ]; then
+    if /usr/bin/lipc-set-prop -i com.lab126.powerd touchScreenSaverTimeout 1 >/dev/null 2>&1; then
+        printf '{"success":true}\n'
+    else
+        fail "Unable to reset Kindle inactivity timer"
+    fi
+    exit 0
+fi
+
 [ -f "$ROOT/config" ] || fail "Google API configuration missing"
 API_URL= API_TOKEN=
 # Read data only. Older prototype configs may surround the two values

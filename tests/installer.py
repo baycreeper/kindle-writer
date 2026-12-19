@@ -154,6 +154,16 @@ def test_cgi():
         assert '"success":true' in local("fixture-bridge-key",'{"action":"kindleHome"}')
         assert (p/"calls").read_text().strip() == "com.lab126.appmgrd start app://com.lab126.booklet.home"
         assert not (p/"captured").exists()
+        assert "Unauthorized local request" in local("wrong", '{"action":"typingActivity"}')
+        assert "POST required" in local("fixture-bridge-key", '{"action":"typingActivity"}',"GET")
+        assert "Google API configuration missing" in local("fixture-bridge-key", '{"action":"typingActivity","property":"preventScreenSaver"}')
+        assert (p/"calls").read_text().strip() == "com.lab126.appmgrd start app://com.lab126.booklet.home"
+        assert '"success":true' in local("fixture-bridge-key", '{"action":"typingActivity"}')
+        assert (p/"calls").read_text().splitlines()[-1] == "-i com.lab126.powerd touchScreenSaverTimeout 1"
+        assert not (p/"captured").exists()
+        executable(p/"lipc-set-prop","#!/bin/sh\nexit 1\n")
+        assert "Unable to reset Kindle inactivity timer" in local("fixture-bridge-key", '{"action":"typingActivity"}')
+        print("PASS: authenticated offline typing activity, fixed property and arguments, safe failure")
         print("PASS: bridge local key, safe literal config (including legacy quotes), and offline fixed library action")
 
 if __name__ == "__main__":

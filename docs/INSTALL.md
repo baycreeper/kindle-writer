@@ -1,6 +1,6 @@
-# Install Kindle Writer 1.1.0
+# Install Kindle Writer 1.2.0
 
-> The V3.2 prototype was tested on a Kindle Paperwhite 10th generation (PW4), firmware 5.18.1. The public 1.0.0 installer was then successfully run on a Kindle Basic 8th generation (KT3), firmware 5.14.1. The 1.1.0 consolidated installer has passed simulated tests. Other firmware and models remain untested. Existing users should use the upgrade instructions below, not the fresh installer.
+> The V3.2 prototype was tested on a Kindle Paperwhite 10th generation (PW4), firmware 5.18.1. The public 1.0.0 installer was then successfully run on a Kindle Basic 8th generation (KT3), firmware 5.14.1. The 1.2.0 consolidated installer has passed simulated tests; its optional native Shift+C/X shortcut remapping was verified on PW4 5.18.1. The remapping is not yet physically verified on KT3. Other firmware and models remain untested. Existing users should use the upgrade instructions below, not the fresh installer.
 
 ## 1. Prepare your Kindle
 
@@ -28,7 +28,7 @@ ls -l /usr/bin/mesquite /var/local/appreg.db
 busybox --list | grep -x httpd
 ```
 
-The application does not require remounting the system root filesystem writable.
+The normal application install and upgrade do not require remounting the system root filesystem writable. Only the separately documented optional native shortcut fix does.
 
 ## 2. Create your own Google backend
 
@@ -100,7 +100,7 @@ The installer creates one registry entry for `com.kindle.writer` after backing u
 ```text
 App registry backed up on-device.
 PASS: authenticated Google Docs list through the localhost bridge.
-Kindle Writer 1.1.0 installed. Reboot then launch Kindle Writer from your library.
+Kindle Writer 1.2.0 installed. Reboot then launch Kindle Writer from your library.
 ```
 
 After success, remove the staging copy of `config` in `kindle-writer-public` from your Kindle and any PC copies you do not need. **Keep** the installed `/mnt/us/kindle-writer/config`. Never publish the private config or generated bridge key.
@@ -113,7 +113,7 @@ Start with a disposable document.
 2. Wait for Last Synced to show a successful time. Confirm the text in Google Drive.
 3. Tap the title, enter a new name and press Enter. Verify the name on Drive.
 4. Edit the document on another device, then tap the writing area and choose **Refresh**.
-5. Tap the writing area to reveal **Home**, **Save**, **Refresh**, and **Rotate**. Use Home to return to the document list. Tap the house icon to return to the Kindle library. Test Rotate and font sizing (Ctrl+plus/minus; volume knob if recognized).
+5. Tap the writing area to reveal **Home**, **Save**, **Refresh**, **Rotate**, and **Words**. Use Home to return to the document list. Tap the house icon to return to the Kindle library. Test Rotate, the live Words toggle, and font sizing (Ctrl+plus/minus; volume knob if recognized). Test uppercase C/X, and verify that typing across your usual idle timeout keeps the device awake while stopping typing permits normal sleep; firmware support varies.
 6. Test deleting a disposable document. Confirm that it moves to Drive Trash rather than being permanently deleted.
 7. Disconnect Wi-Fi, type something in a cached test document, then reconnect and tap **Save**. Confirm the complete text from another device.
 
@@ -130,12 +130,14 @@ See [USAGE.md](USAGE.md) for recovery behavior.
 - **Document conflicts:** Refresh only when ready to reconcile your local changes; consult the recovery copy before discarding anything. Google Drive Trash is recoverable subject to Google policy.
 - **Keyboard doesn't type / native keyboard reappears:** Ensure HID input is already functioning in KindleOS, not just paired. This application does not provide Bluetooth drivers. Model/firmware differences may affect key events.
 - **Unexpected modifier characters:** 1.1.0 filters stray X11 modifier keysyms. If it recurs, report the key, firmware, and keyboard layout without including private document text.
+- **Shift+C or Shift+X opens/closes a native toolbar:** Some KindleOS firmware grabs these combinations before JavaScript sees them. See the optional native shortcut fix below; do not modify system files by hand.
+- **Sleep while typing:** 1.2.0 sends a fixed local authenticated timer reset at most once every 15 seconds while typing or navigating with the keyboard. If your firmware ignores that property, normal sleep behavior remains; do not rely on the feature until you have physically tested it.
 - **Volume knob has no effect:** Native media keys may be intercepted by the firmware. Use Ctrl+= / Ctrl+minus / Ctrl+0 instead.
 - **Rotation does not work:** Native WAF orientation support varies by firmware. Report the Kindle model and firmware; do not change unrelated system orientation settings.
 
 ## Upgrading an existing installation
 
-The 1.1.0 upgrade supports the working V3.2 prototype and public 1.0.0 layout. It also supports reapplying 1.1.0. Sync or back up unsaved drafts first.
+The 1.2.0 upgrade supports the working V3.2 prototype and public 1.0.0/1.1.0 layouts, as well as reapplying 1.2.0. Sync or back up unsaved drafts first.
 
 1. Download the new release and extract it as `kindle-writer-public` at the Kindle USB root. No new private config or HTTP helper is needed in this staging folder.
 2. Copy [`scriptlets/KindleWriter-Update.sh`](../scriptlets/KindleWriter-Update.sh) into the Kindle's `documents` folder.
@@ -148,6 +150,23 @@ Alternatively, from a root shell:
 sh /mnt/us/kindle-writer-public/update.sh --upgrade
 ```
 
-The upgrade backs up the existing UI and local bridge; it modifies only the writer's registry orientation mask if needed. It preserves the installed Google credentials, bridge key, launcher, WebKit cache and backend. Legacy plain or quoted config values are read as literal data, never sourced as shell code. No Google Apps Script redeployment is required if the existing backend already works.
+The upgrade backs up the existing UI and local bridge; it modifies only the writer's registry orientation mask if needed. It never remaps system shortcuts. It preserves the installed Google credentials, bridge key, launcher, WebKit cache and backend. Legacy plain or quoted config values are read as literal data, never sourced as shell code. No Google Apps Script redeployment is required if the existing backend already works.
 
 To update the Apps Script independently in the future, edit your existing project, save it, and use **Deploy → Manage deployments → Edit → New version → Deploy** to retain the deployment URL.
+
+
+## Optional fix: native Shift+C and Shift+X shortcuts
+
+**Do not run the system fix unless you actually encounter this issue and accept a system-wide change.** On some Kindle firmware, the Awesome window manager intercepts Shift+C to raise the built-in toolbar and Shift+X to lower it. The app cannot intercept a key that KindleOS has already consumed. The guarded remapping was verified on Paperwhite 10th generation (PW4), firmware 5.18.1; it is not yet physically verified on Kindle Basic 8th generation (KT3), firmware 5.14.1. Other layouts are untested.
+
+The optional fix remaps those two native actions to **Ctrl+Alt+Shift+C** and **Ctrl+Alt+Shift+X**, freeing uppercase C and X for normal typing system-wide. It does not disable the chrome actions. It edits only the known matching bindings in `/etc/xdg/awesome/rc.lua`, validates the Lua syntax, creates original and patched backups in `/mnt/us/kindle-writer/system-shortcut-backup`, and restores the initial root filesystem mount mode. An unrecognized configuration causes the script to stop. Because this changes a system file, have a recovery method and adequate battery before proceeding.
+
+1. Save and sync your documents. First use the normal install/upgrade above.
+2. Optionally copy [KindleWriter-Shift-C-Check.sh](../scriptlets/KindleWriter-Shift-C-Check.sh) into `documents`, launch it, and check `kindle-writer-shift-c-check.txt` for the two native bindings. It is read-only apart from the report; it does not log typing.
+3. Copy [KindleWriter-System-Shortcut-Fix.sh](../scriptlets/KindleWriter-System-Shortcut-Fix.sh) and [KindleWriter-Restore-System-Shortcuts.sh](../scriptlets/KindleWriter-Restore-System-Shortcuts.sh) into `documents`.
+4. Eject USB, then launch **Kindle Writer System Shortcut Fix**. Read `kindle-writer-system-shortcut-fix.txt`; only reboot after a successful, verified report. If the report says `FAILED`, stop and review it before rebooting.
+5. Reboot and test Shift+C/X in the editor. No reinstallation or Google account change is needed.
+
+To undo the change, launch **Kindle Writer Restore System Shortcuts**, check `kindle-writer-system-shortcut-restore.txt` for success, and reboot. The restore script refuses to overwrite system configuration that has changed in other ways. Keep both backup files; the recovery scriptlet requires a working scriptlet launcher. If the device cannot start normally, follow your device-specific recovery procedure.
+
+The release may also provide a single-file all-in-one updater for known previous Kindle Writer installations, including the optional system remap. Use it only if you accept the system-wide shortcut change. If its report indicates a partial update, review the system report and do not retry blindly. Normal installation/upgrade remains the recommended path for everyone else.

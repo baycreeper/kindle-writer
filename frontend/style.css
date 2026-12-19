@@ -233,14 +233,27 @@ button:focus {
 }
 
 #toolbar button {
-    width: 24%;
-    margin: 0 1.333% 0 0;
+    width: 19%;
+    margin: 0 1.25% 0 0;
     padding: 0 4px;
     vertical-align: top;
 }
 
-#toolbar #rotate-document {
+#toolbar #word-count-button {
     margin-right: 0;
+}
+#toolbar #word-count-button.active {
+    background: #000;
+    color: #fff;
+}
+
+/* Five compact buttons stay on one row on narrow Kindle viewports. */
+@media (max-width: 440px) {
+    #toolbar { padding-left: 8px; padding-right: 8px; }
+    #toolbar button { font-size: 14px; padding: 0 2px; }
+}
+@media (max-width: 340px) {
+    #toolbar button { font-size: 12px; }
 }
 
 /* Fill all available writing space without relying on flexbox or vh. */
@@ -321,6 +334,35 @@ button:focus {
 #save-status {
     right: 10px;
     text-align: right;
+}
+
+/* A third status column only when word count is enabled; keep the
+   existing footer height and the full-width title/typing area. */
+#sync-status.word-count-visible #refresh-status,
+#sync-status.word-count-visible #save-status {
+    width: 34%;
+}
+#word-count-display {
+    position: absolute;
+    top: 0;
+    left: 38%;
+    width: 24%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    text-align: center;
+    font-weight: bold;
+}
+/* Allow all three labels to fit on older, narrow portrait screens. */
+@media (max-width: 440px) {
+    #sync-status.word-count-visible #refresh-status,
+    #sync-status.word-count-visible #save-status {
+        font-size: 10px;
+        width: 35%;
+    }
+    #sync-status.word-count-visible #refresh-status { left: 5px; }
+    #sync-status.word-count-visible #save-status { right: 5px; }
+    #word-count-display { font-size: 11px; }
 }
 
 #refresh-list {
